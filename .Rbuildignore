@@ -11,5 +11,5 @@ LICENSE_FULL
 CHANGES
 appveyor\.yml
 ^appveyor\.yml$
-
+renovate.json
 ^\.github$
