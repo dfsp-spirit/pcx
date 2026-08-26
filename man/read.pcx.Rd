@@ -23,7 +23,7 @@ Read bitmap file in PCX format.
 \dontrun{
    pcxf = '~/data/q2_pak0_extracted/models/items/quaddama/skin.pcx';
    pcx = read.pcx(pcxf);
-   plot(imager::as.cimg(pcx$colors));
+   plot(pcx);   # show the image using the built-in plot method
    # show palette:
    plot(1:256, col=rgb(pcx$palette, maxColorValue = 255));
 }

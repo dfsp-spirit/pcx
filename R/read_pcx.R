@@ -13,7 +13,7 @@
 #' \dontrun{
 #'    pcxf = '~/data/q2_pak0_extracted/models/items/quaddama/skin.pcx';
 #'    pcx = read.pcx(pcxf);
-#'    plot(imager::as.cimg(pcx$colors));
+#'    plot(pcx);   # show the image using the built-in plot method
 #'    # show palette:
 #'    plot(1:256, col=rgb(pcx$palette, maxColorValue = 255));
 #' }
@@ -371,20 +371,115 @@ print.pcxheader <- function(x, ...) {
 }
 
 
+#' @title Convert a pcx image to a raster object for plotting.
+#'
+#' @description Convert a pcx image to a base R \code{raster} object (a matrix of colors)
+#'   for plotting with \code{plot} / \code{plot.raster} or \code{rasterImage}, without
+#'   requiring any additional packages.
+#'
+#' @param x a pcx instance.
+#'
+#' @return a \code{raster} object (matrix of colors) representing the image, with
+#'   \code{height} rows and \code{width} columns.
+#'
+#' @noRd
+#' @importFrom grDevices as.raster rgb
+pcx.as.raster <- function(x) {
+  if(! inherits(x, 'pcx')) {
+    stop("Parameter 'x' must be a pcx instance.");
+  }
+  height = x$header$height;
+  if(is.pcx.indexed(x$header)) {
+    # Indexed image: map each pixel's palette index to its RGB color.
+    pal = pcx.palette(x);
+    indices = pcx.pixel.indices(x);   # height x width matrix, rows = y, cols = x.
+    hex_cols = grDevices::rgb(pal[,1], pal[,2], pal[,3], maxColorValue = 255);
+    # indices are 0-based, R is 1-based. NOTE: drop() flattens column-major
+    # (y fastest), so the matrix must be rebuilt with byrow = FALSE to preserve
+    # the [y, x] orientation.
+    colmat = matrix(hex_cols[drop(indices) + 1L], nrow = height);
+    return(grDevices::as.raster(colmat));
+  } else {
+    # Non-indexed image: display the raw pixel values.
+    colors = x$colors;
+    if(length(dim(colors)) == 3L) {
+      if(dim(colors)[3] >= 3L) {
+        # RGB(A): reshape width x height x channels to height x width x 3, scale to 0..1.
+        rgb_arr = aperm(colors[,,1:3, drop = FALSE], c(2L, 1L, 3L)) / 255.;
+        return(grDevices::as.raster(rgb_arr));
+      } else {
+        # single channel
+        gray_mat = matrix(drop(colors), nrow = height, byrow = TRUE) / 255.;
+        return(grDevices::as.raster(gray_mat));
+      }
+    } else {
+      # e.g. 1 bit per pixel images: data is a vector of 0/1 values.
+      gray_mat = matrix(colors, nrow = height, byrow = TRUE) / max(colors, na.rm = TRUE);
+      return(grDevices::as.raster(gray_mat));
+    }
+  }
+}
+
+
+#' @title Get the palette indices of each pixel of an indexed pcx image.
+#'
+#' @param x a pcx instance.
+#'
+#' @return integer matrix of dimensions \code{width} x \code{height}, containing the
+#'   0-based palette index of each pixel.
+#'
+#' @noRd
+pcx.pixel.indices <- function(x) {
+  bitpix = x$header$bitpix;
+  data_vec = uint8split(drop(x$data), output_bits_per_int = bitpix);
+  indices = matrix(data_vec, nrow = x$header$height, byrow = TRUE);
+  return(indices);
+}
+
+
+#' @title Get the RGB color palette of an indexed pcx image.
+#'
+#' @param x a pcx instance.
+#'
+#' @return integer matrix with 3 columns (R, G, B, values 0-255), one row per palette
+#'   color. Row \code{i} holds the RGB values of palette index \code{i-1} (the PCX format
+#'   uses 0-based palette indices).
+#'
+#' @noRd
+pcx.palette <- function(x) {
+  pal = NULL;
+  if(! is.null(x$palette_rgb)) {
+    pal = x$palette_rgb;  # VGA: 256 x 3 matrix, rows = indices 0..255.
+  } else {
+    pal = compute.header.palette.colors(x$header, gfx_mode = 'AUTO',
+                                        raw_image_data = pcx.pixel.indices(x));
+  }
+  if(is.null(pal)) {
+    stop("Could not determine a palette for this indexed PCX image.");
+  }
+  # Palettes returned by compute.header.palette.colors() may be oriented as
+  # 3 (RGB channels) x n (colors); normalize to n x 3 (one row per color).
+  if(nrow(pal) == 3L && ncol(pal) != 3L) {
+    pal = t(pal);
+  }
+  return(pal);
+}
+
+
 #' @title S3 plot function for pcx image.
 #'
 #' @param x a pcx instance.
 #'
-#' @param ... extra args, not used.
+#' @param ... extra args, passed to \code{plot.raster}.
 #'
 #' @export
 #' @importFrom graphics plot
 plot.pcx <- function(x, ...) {
-  if(requireNamespace('imager', quietly = TRUE)) {
-    graphics::plot(imager::as.cimg(x$colors));
-  } else {
-    stop("The 'imager' package must be installed to plot PCX images.");
-  }
+  raster_obj = pcx.as.raster(x);
+  old_mar = graphics::par("mar");
+  graphics::par(mar = c(0, 0, 0, 0));   # plot the image full-bleed, without margins.
+  on.exit(graphics::par(mar = old_mar));
+  graphics::plot(raster_obj, interpolate = FALSE, ...);
 }
 
 

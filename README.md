@@ -22,8 +22,8 @@ This is work in progress, but here is the current state:
 
 Here are some ideas on what to do with your image:
 
-    # show the image using 'imager' package
-    plot(imager::as.cimg(pcx$colors));
+    # show the image using the built-in plot method (base R, no extra packages needed):
+    plot(pcx);
 
     # plot the palette (indexed images with VGA palette only):
     plot(1:nrow(pcx$palette), col=rgb(pcx$palette, maxColorValue = 255));

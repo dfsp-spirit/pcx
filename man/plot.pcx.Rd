@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{a pcx instance.}
 
-\item{...}{extra args, not used.}
+\item{...}{extra args, passed to \code{plot.raster}.}
 }
 \description{
 S3 plot function for pcx image.
