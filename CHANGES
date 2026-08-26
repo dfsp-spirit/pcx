@@ -1,0 +1,13 @@
+pcx Changelog
+---------------
+
+
+Current WIP changes
+-------------------
+
+
+
+Version 0.1.0 -- Initial Release
+---------------------------------
+* Initial release with PCX read and write support
+* Validated on demo files, see tests
