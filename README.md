@@ -15,27 +15,39 @@ The PCX (Picture Exchange) format is an old bitmap image format that is compress
 
 **This is still work in progress.** You are of course free to try it, the best way is `devtools::install_github("dfsp-spirit/pcx")`.
 
-## Package API
 
-This is work in progress, but here is the current state:
+## Documentation
 
-    # Read a PCX image from a file at filepath:
-    pcx = pcx::read.pcx(filepath);
+### Package API Docs
 
-    # print information from the PCX header
-    pcx;
+Read the pcx API docs online at [dfsp-spirit.github.io/pcx/](https://dfsp-spirit.github.io/pcx/).
 
+
+### Getting started
+
+
+```R
+# Read a PCX image from a file at filepath:
+pcx = pcx::read.pcx(filepath);
+
+# print information from the PCX header
+pcx;
+```
 
 Here are some ideas on what to do with your image:
 
-    # show the image using the built-in plot method (base R, no extra packages needed):
-    plot(pcx);
+```R
+# show the image using the built-in plot method (base R, no extra packages needed):
+plot(pcx);
 
-    # plot the palette (indexed images with VGA palette only):
-    plot(1:nrow(pcx$palette), col=rgb(pcx$palette, maxColorValue = 255));
+# plot the palette (indexed images with VGA palette only):
+plot(1:nrow(pcx$palette), col=rgb(pcx$palette, maxColorValue = 255));
 
-    # export the image to JPEG format (requires the 'jpeg' package):
-    jpeg::writeJPEG(pcx$colors/255., target = '~/myimage.jpg');
+# export the image to JPEG format (requires the 'jpeg' package):
+jpeg::writeJPEG(pcx$colors/255., target = '~/myimage.jpg');
+```
+
+See the [tests](./tests/) for more examples.
 
 
 ### Return value details
