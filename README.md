@@ -3,6 +3,7 @@ Read pcx bitmap image files in R.
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/dfsp-spirit/pcx/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/dfsp-spirit/pcx/actions/workflows/R-CMD-check.yaml)
+[![pkgdown](https://img.shields.io/badge/pkgdown-website-green.svg)](https://dfsp-spirit.github.io/pcx/)
 <!-- badges: end -->
 
 
