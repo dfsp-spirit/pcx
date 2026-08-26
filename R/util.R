@@ -4,6 +4,7 @@
 #'
 #' @return invisible list of files, usually ignored. This function is called for the side effect of downloading the data.
 #'
+#' @export
 #' @keywords internal
 download_test_data <- function() {
   pkg_info = pkgfilecache::get_pkg_info("pcx");
@@ -22,6 +23,7 @@ download_test_data <- function() {
 #'
 #' @return invisible list of files, usually ignored. This function is called for the side effect of downloading the data.
 #'
+#' @export
 #' @keywords internal
 download_test_data_cga <- function() {
   pkg_info = pkgfilecache::get_pkg_info("pcx");
@@ -60,6 +62,7 @@ get_opt_data_filepath <- function(filename, mustWork=TRUE) {
 #'
 #' @note File names entries must not include whitespace.
 #' @importFrom utils read.table
+#' @export
 #' @keywords internal
 read_md5sum_file <- function(filepath) {
   df = read.table(filepath, sep="", stringsAsFactors = FALSE, col.names = c('md5sum', 'filename'));

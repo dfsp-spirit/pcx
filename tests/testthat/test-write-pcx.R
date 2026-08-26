@@ -37,13 +37,11 @@ testthat::test_that("BLOOD02.PCX roundtrips through write.pcx and read.pcx uncha
 });
 
 
-testthat::test_that("write.pcx can write a raw indexed image and read it back unchanged.", {
+testthat::test_that("write.pcx can write a raw indexed image (odd width, padded) and read it back unchanged.", {
 
   # Build a small synthetic indexed image (width x height, values 0-255) with
-  # a 256 color palette. NOTE: we use an even width on purpose here, because
-  # read.pcx() has a pre-existing bug with padded (odd width) scanlines; the
-  # writer itself writes padding correctly, as verified against external tools.
-  w = 36L;
+  # a 256 color palette. Odd width to exercise the scanline padding.
+  w = 37L;
   h = 23L;
   idx_img = matrix((seq_len(w * h) - 1L) %% 256L, nrow = w, ncol = h);
   palette = cbind(0:255, 0:255, 0:255);   # grayscale ramp palette.
@@ -57,11 +55,32 @@ testthat::test_that("write.pcx can write a raw indexed image and read it back un
   testthat::expect_equal(pcx$header$num_channels, 1L, info = "channels");
   testthat::expect_true(pcx:::is.pcx.indexed(pcx$header), info = "indexed");
 
-  testthat::expect_equal(drop(pcx$data), idx_img, info = "palette indices");
+  # pcx$data contains one byte per pixel plus the scanline padding column.
+  testthat::expect_equal(drop(pcx$data[1:w, , , drop = FALSE]), idx_img, info = "palette indices");
   testthat::expect_equal(pcx$palette_rgb, palette, info = "palette");
+});
 
-  # Note: 24-bit (multi-channel) and padded-scanline write + read roundtrips
-  # are not testable yet, because read.pcx() cannot decode multi-channel images
-  # or padded scanlines (pre-existing decoder bugs). The writer itself is
-  # verified against external tools (ImageMagick).
+
+testthat::test_that("write.pcx can write a 24-bit RGB image (odd width, padded) and read it back unchanged.", {
+
+  w = 37L;   # odd width, to exercise the scanline padding.
+  h = 23L;
+  img = array(0L, c(w, h, 3L));
+  grad_x = as.integer(seq(0, 255, length.out = w));   # integer 0-255 gradient.
+  grad_y = as.integer(seq(0, 255, length.out = h));
+  img[,,1] = matrix(rep(grad_x, h), nrow = w, ncol = h);
+  img[,,2] = matrix(rep(grad_y, each = w), nrow = w, ncol = h);
+  img[,,3] = 128L;
+
+  tmp = tempfile(fileext = '.PCX');
+  write.pcx(img, tmp);
+
+  pcx = read.pcx(tmp);
+  testthat::expect_equal(pcx$header$width, w, info = "width");
+  testthat::expect_equal(pcx$header$height, h, info = "height");
+  testthat::expect_equal(pcx$header$num_channels, 3L, info = "channels");
+  testthat::expect_false(pcx:::is.pcx.indexed(pcx$header), info = "not indexed");
+
+  testthat::expect_equal(dim(pcx$colors), c(w, h, 3L), info = "colors dims");
+  testthat::expect_equal(pcx$colors, img, info = "pixel values");
 });

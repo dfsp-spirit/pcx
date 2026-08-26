@@ -20,7 +20,7 @@ testthat::test_that("We can read the Quake 2 Quad Damage skin if available.", {
 
   testthat::expect_true(is.matrix(pcx$palette));
   testthat::expect_equal(length(pcx$palette) / 4L, 256L);
-  testthat::expect_equal(dim(pcx$colors), c(148, 168));
+  testthat::expect_equal(dim(pcx$colors), c(148, 168, 3));
 
   testthat::expect_equal(pcx$header$bitpix, 8L);
   testthat::expect_equal(pcx$header$num_channels, 1L);
@@ -58,7 +58,7 @@ testthat::test_that("We can read a PCX file that uses a CGA palette.", {
   pcx = read.pcx(pcxf);
 
   testthat::expect_true(is.array(pcx$colors));
-  testthat::expect_equal(dim(pcx$colors), c(200, 317));
+  testthat::expect_equal(dim(pcx$colors), c(320, 200, 3));
 
   testthat::expect_true(is.null(pcx$palette));
 })

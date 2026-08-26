@@ -43,7 +43,7 @@ read.pcx <- function(filepath, hdr = TRUE, hdr_only = FALSE) {
   header$maxy = readBin(fh, integer(), n = 1, size = 2, endian = endian);
   header$res_horizontal = readBin(fh, integer(), n = 1, size = 2, endian = endian); # DPI
   header$res_vertical = readBin(fh, integer(), n = 1, size = 2, endian = endian); # DPI
-  header$ega_palette = readBin(fh, integer(), n = 16 * 3L, size = 1, endian = endian); # the EGA palette, used for 16-color images (pitpix = 3).
+  header$ega_palette = readBin(fh, integer(), n = 16 * 3L, size = 1, endian = endian, signed = FALSE); # the EGA palette, used for 16-color images (pitpix = 3).
   header$reserved1 = readBin(fh, integer(), n = 1, size = 1, endian = endian);
   header$num_channels = readBin(fh, integer(), n = 1, size = 1, endian = endian);
   header$bytes_per_channels_line = readBin(fh, integer(), n = 1, size = 2, endian = endian);
@@ -65,12 +65,15 @@ read.pcx <- function(filepath, hdr = TRUE, hdr_only = FALSE) {
   class(header) = c(class(header), 'pcxheader');
 
   guessed_graphics_mode = guess.graphics.mode(header);
-  img_num_pixels = img_width * img_height;
-  img_num_values = img_num_pixels * header$num_channels;
-  img_data = array(rep(NA, img_num_values), dim = c(img_width, img_height, header$num_channels));
+  bytes_per_scan_line = header$bytes_per_channels_line * header$num_channels;
+
+  # The raw decoded scanline data is stored per byte. For 8 bits per pixel there
+  # is one byte per pixel; for 1/2/4 bits per pixel, several pixels are packed
+  # into each byte (8 / bitpix pixels per byte). The dimensions below are in bytes.
+  img_data = array(NA_integer_, dim = c(header$bytes_per_channels_line, img_height, header$num_channels));
 
   # The following is the length of an UNENCODED scanline in bytes:
-  scan_line_num_bytes = header$num_channels * header$bytes_per_channels_line;
+  scan_line_num_bytes = bytes_per_scan_line;
 
   bb = 8L;  # padding setting: the byte block size, lines are padded to be a multiple of the bb.
   scanline_padding_size = (scan_line_num_bytes * (bb / header$bitpix)) - img_width;
@@ -94,90 +97,67 @@ read.pcx <- function(filepath, hdr = TRUE, hdr_only = FALSE) {
   num_bytes_read_per_line = c();
   num_bytes_expanded_per_line = c();
 
-  bytes_per_scan_line = header$bytes_per_channels_line * header$num_channels;
-
 
   # Read and decompress color data
   for(scanline_index in 1:img_height) {
-    #cat(sprintf("Scanning image line %d of %d.\n", scanline_index, img_height));
-    #for(channel_index in 1:header$num_channels) {
-      #cat(sprintf(" * Scanning channel %d of %d [line %d of %d].\n", channel_index, header$num_channels, scanline_index, img_height));
-      row_pixel_index = 1L;
-      bytes_read_this_line = 0L;
-      bytes_expanded_this_channel = 0L;
-      bytes_expanded_this_line = 0L;
-      num_skipped_padding = 0L;
-      channel_index = 1L;
-      while(bytes_expanded_this_line < bytes_per_scan_line) {
+    row_pixel_index = 1L;              # byte position within the current channel plane.
+    channel_index = 1L;                # current channel plane (1..num_channels).
+    bytes_read_this_line = 0L;         # bytes read from the file for this scanline.
+    bytes_expanded_this_channel = 0L;  # bytes expanded for the current channel plane.
+    bytes_expanded_this_line = 0L;     # total bytes expanded for this scanline.
+    num_skipped_padding = 0L;          # padding bytes encountered for this scanline.
 
-        # todo: FIX ROW_PIXEL_INDEX, it must be 3x as large as now or be reset when channel_index increases
+    while(bytes_expanded_this_line < bytes_per_scan_line) {
 
-        #cat(sprintf(" *   Scanning byte %d of %d [channel %d of %d, line %d of %d].\n", (bytes_read_this_line+1L), header$bytes_per_channels_line, channel_index, header$num_channels, scanline_index, img_height));
-        raw_value = readBin(fh, integer(), n = 1L, size = 1L, signed = FALSE);
-        bytes_read_this_line = bytes_read_this_line + 1L;
-        if(length(raw_value) < 1L) {
-          cat(sprintf("Reached end of file, but expected more data at byte %d of %d [channel %d of %d, line %d of %d].\n", bytes_read_this_line, header$bytes_per_channels_line, channel_index, header$num_channels, scanline_index, img_height));
-          break; # last line may be shorter.
-        }
-
-        if(raw_value > 192L) { # repeat
-          repeat_times = raw_value - 192L;
-          if(repeat_times < 1L) {
-            cat(sprintf("Repeat zero times.\n"));
-          }
-          repeat_color = readBin(fh, integer(), n = 1L, size = 1L, signed = FALSE);
-          bytes_read_this_line = bytes_read_this_line + 1L;
-        } else {
-          repeat_times = 1L;
-          repeat_color = raw_value;
-        }
-
-
-        if(length(repeat_color) < 1L) {
-          cat(sprintf("Reached end of file, but expected repeat color at byte %d of %d [channel %d of %d, line %d of %d].\n", bytes_read_this_line, header$bytes_per_channels_line, channel_index, header$num_channels, scanline_index, img_height));
-          break;  # last line may be shorter than bytes_per_channels_line
-        }
-
-        if(row_pixel_index <= img_width) { # in image data (as opposed to padding)
-            if(repeat_times > 0L) {
-              for(l in 1:repeat_times) {
-                if(row_pixel_index <= img_width) { # in image data
-                  #cat(sprintf(" *    - In Repeat: Set %d pixels to %d.\n", repeat_times, repeat_color));
-
-                  if(! is.na(img_data[row_pixel_index, scanline_index, channel_index])) {
-                    cat(sprintf("Overwriting %d, %d, %d.\n", row_pixel_index, scanline_index, channel_index));
-                  }
-
-                  #cat(sprintf("%d,%d,%d\n", row_pixel_index, scanline_index, channel_index));
-
-                  img_data[row_pixel_index, scanline_index, channel_index] = repeat_color;
-                  row_pixel_index = row_pixel_index + 1L;
-                  bytes_expanded_this_line = bytes_expanded_this_line + 1L;
-                  bytes_expanded_this_channel = bytes_expanded_this_channel + 1L;
-                  if(bytes_expanded_this_channel == header$bytes_per_channels_line) {
-
-                    channel_index = channel_index + 1L;
-                    cat(sprintf("increasing channel to %d: %d bytes expanded for last one.\n", channel_index, bytes_expanded_this_channel));
-                    bytes_expanded_this_channel = 0L;
-                  }
-
-                } else {
-                  num_skipped_padding = num_skipped_padding + 1L;
-                }
-              }
-            } else {
-              num_zero_repeats_total = num_zero_repeats_total + 1L;
-            }
-        } else {
-          num_skipped_padding = num_skipped_padding + repeat_times;
-        }
-
-
-        #cat(sprintf("row_pixel_index=%d, bytes_read_this_line=%d, bytes_expanded_this_line=%d.\n", row_pixel_index, bytes_read_this_line, bytes_expanded_this_line));
+      raw_value = readBin(fh, integer(), n = 1L, size = 1L, signed = FALSE);
+      bytes_read_this_line = bytes_read_this_line + 1L;
+      if(length(raw_value) < 1L) {
+        cat(sprintf("Reached end of file, but expected more data at byte %d of %d [channel %d of %d, line %d of %d].\n", bytes_read_this_line, header$bytes_per_channels_line, channel_index, header$num_channels, scanline_index, img_height));
+        break; # last line may be shorter.
       }
-      num_skipped_padding_total = num_skipped_padding_total + num_skipped_padding;
-      num_bytes_read_per_line = c(num_bytes_read_per_line, bytes_read_this_line);
-      num_bytes_expanded_per_line = c(num_bytes_expanded_per_line, bytes_expanded_this_line);
+
+      if(raw_value > 192L) { # repeat
+        repeat_times = raw_value - 192L;
+        repeat_color = readBin(fh, integer(), n = 1L, size = 1L, signed = FALSE);
+        bytes_read_this_line = bytes_read_this_line + 1L;
+      } else {
+        repeat_times = 1L;
+        repeat_color = raw_value;
+      }
+
+      if(length(repeat_color) < 1L) {
+        cat(sprintf("Reached end of file, but expected repeat color at byte %d of %d [channel %d of %d, line %d of %d].\n", bytes_read_this_line, header$bytes_per_channels_line, channel_index, header$num_channels, scanline_index, img_height));
+        break;  # last line may be shorter than bytes_per_channels_line
+      }
+
+      # Expand the run into the byte-level scanline data. Every expanded byte
+      # counts towards the total scanline size, including 8 bpp padding bytes.
+      for(l in 1:repeat_times) {
+        if(bytes_expanded_this_line >= bytes_per_scan_line) {
+          break;   # safety: do not expand beyond the expected scanline size.
+        }
+        if(row_pixel_index <= header$bytes_per_channels_line) {
+          if(header$bitpix == 8L && row_pixel_index > img_width) {
+            num_skipped_padding = num_skipped_padding + 1L;   # 8 bpp padding byte.
+          }
+          img_data[row_pixel_index, scanline_index, channel_index] = repeat_color;
+        }
+        row_pixel_index = row_pixel_index + 1L;
+        bytes_expanded_this_channel = bytes_expanded_this_channel + 1L;
+        bytes_expanded_this_line = bytes_expanded_this_line + 1L;
+
+        if(bytes_expanded_this_channel == header$bytes_per_channels_line) {
+          # This channel plane of the scanline is complete; move to the next one.
+          # The pixel index is reset, as each channel plane starts at the first pixel.
+          channel_index = channel_index + 1L;
+          row_pixel_index = 1L;
+          bytes_expanded_this_channel = 0L;
+        }
+      }
+    }
+    num_skipped_padding_total = num_skipped_padding_total + num_skipped_padding;
+    num_bytes_read_per_line = c(num_bytes_read_per_line, bytes_read_this_line);
+    num_bytes_expanded_per_line = c(num_bytes_expanded_per_line, bytes_expanded_this_line);
   }
 
   pcx$header$debug = list("num_skipped_padding_total"=num_skipped_padding_total, 'num_bytes_read_per_line'=num_bytes_read_per_line, 'num_bytes_expanded_per_line'=num_bytes_expanded_per_line, 'num_zero_repeats_total'=num_zero_repeats_total);
@@ -185,12 +165,12 @@ read.pcx <- function(filepath, hdr = TRUE, hdr_only = FALSE) {
   is_indexed = is.pcx.indexed(pcx$header);
   guessed_graphics_mode = guess.graphics.mode(pcx$header);
 
-  # The img_data is decoded, but read as 1-byte integers. We need to honor bitpix to get the correct values.
-  #img_data_bitpix = img_data;
-  img_data_bitpix = uint8split(img_data, output_bits_per_int = pcx$header$bitpix);
+  # Unpack the raw bytes to per-pixel values. For 8 bpp each byte is one pixel;
+  # for 1/2/4 bpp, several pixels are packed into each byte.
+  img_data_bitpix = pcx.unpack.pixels(img_data, bitpix = pcx$header$bitpix, width = img_width, height = img_height, num_channels = header$num_channels);
 
   # check for VGA palette at end of file
-  if(is_indexed & guessed_graphics_mode == 'VGA') {
+  if(is_indexed && guessed_graphics_mode == 'VGA') {
     seek(fh, where = -(768L +1L), origin = "end");
     palette_check = readBin(fh, integer(), n = 1L, size = 1L);
     if(palette_check == 12L) {
@@ -204,23 +184,28 @@ read.pcx <- function(filepath, hdr = TRUE, hdr_only = FALSE) {
       pcx$palette = palette;
       pcx$palette_rgb = palette[,1:3];
 
-      # apply palette
-      #if(dim(img_data)[3] == 1L) {
-        # only 1 channel, use palette.
-        pcx$colors = matrix(pcx$palette_rgb[drop(img_data_bitpix)], nrow = pcx$header$height, byrow = TRUE);
-      #}
+      # Apply the palette: map each pixel's 0-based index to its RGB color.
+      pcx$colors = pcx.apply.palette(img_data_bitpix, pcx$palette_rgb, width = img_width, height = img_height);
     } else {
       pcx$header$has_palette_at_end = FALSE;
+      # Indexed image without a palette stored at the end: fall back to the
+      # raw pixel values.
+      pcx$colors = img_data_bitpix;
     }
   }
 
   # This is no indexed VGA image, but we may need to apply the CGA/EGA palette from the header.
-  if(is_indexed & guessed_graphics_mode %in% c('CGA', 'EGA')) {
+  if(is_indexed && guessed_graphics_mode %in% c('CGA', 'EGA')) {
     cat(sprintf("Computing header CGA/EGA palette for indexed non-VGA image (guessed: %s).\n", guessed_graphics_mode));
 
     palette = compute.header.palette.colors(pcx$header, gfx_mode = guessed_graphics_mode, raw_image_data = img_data_bitpix);
     if(! is.null(palette)) {
-      pcx$colors = matrix(palette[drop(img_data_bitpix)], nrow = pcx$header$height, byrow = TRUE);
+      # Normalize the palette to one row per color; it may be returned as
+      # 3 (RGB channels) x n (colors).
+      if(nrow(palette) == 3L && ncol(palette) != 3L) {
+        palette = t(palette);
+      }
+      pcx$colors = pcx.apply.palette(img_data_bitpix, palette, width = img_width, height = img_height);
     }
   }
 
@@ -260,10 +245,10 @@ compute.header.palette.colors <- function(pcxheader, gfx_mode = 'AUTO', raw_imag
   }
 
   ega = ega.palette.default16();
-  cga_palette0_dark_ega_indices = c(2L, 4L, 6L);
-  cga_palette0_bright_ega_indices = c(10L, 12L, 14L);
-  cga_palette1_dark_ega_indices = c(3L, 5L, 7L);
-  cga_palette1_bright_ega_indices = c(11L, 13L, 15L);
+  cga_palette0_dark_ega_indices = c(1L, 4L, 6L, 8L);      # black, cyan, magenta, light gray.
+  cga_palette0_bright_ega_indices = c(1L, 4L, 6L, 16L);   # black, cyan, magenta, white.
+  cga_palette1_dark_ega_indices = c(1L, 3L, 5L, 7L);      # black, green, red, yellow.
+  cga_palette1_bright_ega_indices = c(1L, 3L, 5L, 15L);   # black, green, red, bright yellow.
   #cga_palette2_dark_ega_indices = c(3L, 4L, 7L);   # unoffical palette 2, currently not used. see colorburst.
   #cga_palette2_bright_ega_indices = c(11L, 12L, 15L);
 
@@ -277,15 +262,24 @@ compute.header.palette.colors <- function(pcxheader, gfx_mode = 'AUTO', raw_imag
       }
     }
 
+    # Prefer the palette stored in the header's ega_palette field: it contains
+    # one RGB triplet per color (2^bitpix colors). Some encoders leave it empty
+    # and rely on the CGA mode bits instead, so fall back to the derived palette
+    # in that case.
+    num_colors = as.integer(2L ** pcxheader$bitpix);   # 2 or 4 for CGA.
+    if(any(pcxheader$ega_palette[1:(num_colors * 3L)] != 0L)) {
+      return(matrix(pcxheader$ega_palette[1:(num_colors * 3L)], ncol = 3L, byrow = TRUE));
+    }
+
     # The upper 4 bits of the first byte define the palette background color (its first color).
     # The integer value represented by them is an index into the default EGA palette. The other 2 bytes of
     # the first triplet are ignored.
     background_color_bytes = pcxheader$ega_palette[1:3];
     default_ega_palette_index = bitwShiftR(background_color_bytes[1], 4L);
-    palette_background_color = ega.palette.default16()$palette[, default_ega_palette_index];
+    palette_background_color = ega.palette.default16()$colors[, default_ega_palette_index];
     num_colors_max = (2 * pcxheader$num_channels) ** pcxheader$bitpix;
     if(num_colors_max == 2L) {
-      return(cbind(palette_background_color, c(ega.palette.default16()$palette[, 1L]))); # set 2nd color to black.
+      return(cbind(palette_background_color, c(ega.palette.default16()$colors[, 1L]))); # set 2nd color to black.
     } else { # 4 color mode.
       if(pcxheader$palette_mode > 0L) {
         # file uses the old way of setting status bits.
@@ -345,9 +339,9 @@ compute.header.palette.colors <- function(pcxheader, gfx_mode = 'AUTO', raw_imag
     } else {
       # read palette from header.
       if(pcxheader$bitpix == 4L) {
-        return(as.matrix(pcxheader$ega_palette[1:(16*3)], ncol=3, byrow=TRUE));
+        return(matrix(pcxheader$ega_palette[1:(16*3)], ncol=3, byrow=TRUE));
       } else if(pcxheader$bitpix == 3L) {
-        return(as.matrix(pcxheader$ega_palette[1:(8*3)], ncol=3, byrow=TRUE));
+        return(matrix(pcxheader$ega_palette[1:(8*3)], ncol=3, byrow=TRUE));
       } else {
         warning(sprintf("Cannot interprete EGA palette for image with %d bits per pixel (expected 3 or 4).\n", pcxheader$bitpix));
         return(NULL);
@@ -388,81 +382,26 @@ pcx.as.raster <- function(x) {
   if(! inherits(x, 'pcx')) {
     stop("Parameter 'x' must be a pcx instance.");
   }
+  colors = x$colors;
+  if(is.null(colors)) {
+    stop("The pcx object has no color data ('colors') to plot.");
+  }
   height = x$header$height;
-  if(is.pcx.indexed(x$header)) {
-    # Indexed image: map each pixel's palette index to its RGB color.
-    pal = pcx.palette(x);
-    indices = pcx.pixel.indices(x);   # height x width matrix, rows = y, cols = x.
-    hex_cols = grDevices::rgb(pal[,1], pal[,2], pal[,3], maxColorValue = 255);
-    # indices are 0-based, R is 1-based. NOTE: drop() flattens column-major
-    # (y fastest), so the matrix must be rebuilt with byrow = FALSE to preserve
-    # the [y, x] orientation.
-    colmat = matrix(hex_cols[drop(indices) + 1L], nrow = height);
-    return(grDevices::as.raster(colmat));
-  } else {
-    # Non-indexed image: display the raw pixel values.
-    colors = x$colors;
-    if(length(dim(colors)) == 3L) {
-      if(dim(colors)[3] >= 3L) {
-        # RGB(A): reshape width x height x channels to height x width x 3, scale to 0..1.
-        rgb_arr = aperm(colors[,,1:3, drop = FALSE], c(2L, 1L, 3L)) / 255.;
-        return(grDevices::as.raster(rgb_arr));
-      } else {
-        # single channel
-        gray_mat = matrix(drop(colors), nrow = height, byrow = TRUE) / 255.;
-        return(grDevices::as.raster(gray_mat));
-      }
+  if(length(dim(colors)) == 3L) {
+    if(dim(colors)[3] >= 3L) {
+      # RGB(A): reshape width x height x channels to height x width x 3, scale to 0..1.
+      rgb_arr = aperm(colors[,,1:3, drop = FALSE], c(2L, 1L, 3L)) / 255.;
+      return(grDevices::as.raster(rgb_arr));
     } else {
-      # e.g. 1 bit per pixel images: data is a vector of 0/1 values.
-      gray_mat = matrix(colors, nrow = height, byrow = TRUE) / max(colors, na.rm = TRUE);
+      # single channel
+      gray_mat = matrix(drop(colors), nrow = height, byrow = TRUE) / 255.;
       return(grDevices::as.raster(gray_mat));
     }
-  }
-}
-
-
-#' @title Get the palette indices of each pixel of an indexed pcx image.
-#'
-#' @param x a pcx instance.
-#'
-#' @return integer matrix of dimensions \code{width} x \code{height}, containing the
-#'   0-based palette index of each pixel.
-#'
-#' @noRd
-pcx.pixel.indices <- function(x) {
-  bitpix = x$header$bitpix;
-  data_vec = uint8split(drop(x$data), output_bits_per_int = bitpix);
-  indices = matrix(data_vec, nrow = x$header$height, byrow = TRUE);
-  return(indices);
-}
-
-
-#' @title Get the RGB color palette of an indexed pcx image.
-#'
-#' @param x a pcx instance.
-#'
-#' @return integer matrix with 3 columns (R, G, B, values 0-255), one row per palette
-#'   color. Row \code{i} holds the RGB values of palette index \code{i-1} (the PCX format
-#'   uses 0-based palette indices).
-#'
-#' @noRd
-pcx.palette <- function(x) {
-  pal = NULL;
-  if(! is.null(x$palette_rgb)) {
-    pal = x$palette_rgb;  # VGA: 256 x 3 matrix, rows = indices 0..255.
   } else {
-    pal = compute.header.palette.colors(x$header, gfx_mode = 'AUTO',
-                                        raw_image_data = pcx.pixel.indices(x));
+    # e.g. 1 bit per pixel images: data is a vector of 0/1 values.
+    gray_mat = matrix(colors, nrow = height, byrow = TRUE) / max(colors, na.rm = TRUE);
+    return(grDevices::as.raster(gray_mat));
   }
-  if(is.null(pal)) {
-    stop("Could not determine a palette for this indexed PCX image.");
-  }
-  # Palettes returned by compute.header.palette.colors() may be oriented as
-  # 3 (RGB channels) x n (colors); normalize to n x 3 (one row per color).
-  if(nrow(pal) == 3L && ncol(pal) != 3L) {
-    pal = t(pal);
-  }
-  return(pal);
 }
 
 

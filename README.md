@@ -1,6 +1,11 @@
 # pcx
 Read pcx bitmap image files in R.
 
+<!-- badges: start -->
+[![R-CMD-check](https://github.com/dfsp-spirit/pcx/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/dfsp-spirit/pcx/actions/workflows/R-CMD-check.yaml)
+<!-- badges: end -->
+
+
 ## About
 
 The PCX (Picture Exchange) format is an old bitmap image format that is compressed using runlength encoding and typically indexed, i.e. used with a fixed palette. It was used together with the WAL format for parts of the assets (skybox textures, model skins, UI pictures, sprites) in the early Quake series games (id tech1 and tech2 engines).
@@ -56,11 +61,4 @@ However, if you know the PCX specs well and feel confident enough that the inter
 * More details and assembly reading code at the [Shikadi Modding Wiki](http://www.shikadi.net/moddingwiki/PCX_Format). Also checkout the references section.
 
 
-## Unit tests and CI
-
-<!-- badges: start -->
-[![R-CMD-check](https://github.com/dfsp-spirit/pcx/workflows/R-CMD-check/badge.svg)](https://github.com/dfsp-spirit/pcx/actions)
-
-[![AppVeyor build status](https://ci.appveyor.com/api/projects/status/github/dfsp-spirit/pcx?branch=master&svg=true)](https://ci.appveyor.com/project/dfsp-spirit/pcx) AppVeyor CI under Windows
-<!-- badges: end -->
 
