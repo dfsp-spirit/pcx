@@ -52,6 +52,12 @@ plot(1:nrow(pcx$palette), col=rgb(pcx$palette, maxColorValue = 255))
 
 # export the image to JPEG format (requires the 'jpeg' package):
 jpeg::writeJPEG(pcx$colors/255., target = '~/myimage.jpg')
+
+# write the image back to a PCX file (preserves the indexed format and palette):
+pcx::write.pcx(pcx, '~/my_image_copy.pcx')
+
+# or write a raw image array (width x height x channels, values 0-255) to a PCX file:
+pcx::write.pcx(pcx$colors, '~/my_image_rgb.pcx')
 ```
 
 See the [tests](./tests/) for more examples.
