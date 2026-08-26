@@ -33,8 +33,9 @@ Read the pcx API docs online at [dfsp-spirit.github.io/pcx/](https://dfsp-spirit
 
 
 ```R
+filepath = "my_image.pcx"
 # Read a PCX image from a file at filepath:
-pcx = pcx::read.pcx(filepath);
+pcx = pcx::read.pcx(filepath)
 
 # print information from the PCX header
 pcx;
@@ -47,10 +48,10 @@ Here are some ideas on what to do with your image:
 plot(pcx);
 
 # plot the palette (indexed images with VGA palette only):
-plot(1:nrow(pcx$palette), col=rgb(pcx$palette, maxColorValue = 255));
+plot(1:nrow(pcx$palette), col=rgb(pcx$palette, maxColorValue = 255))
 
 # export the image to JPEG format (requires the 'jpeg' package):
-jpeg::writeJPEG(pcx$colors/255., target = '~/myimage.jpg');
+jpeg::writeJPEG(pcx$colors/255., target = '~/myimage.jpg')
 ```
 
 See the [tests](./tests/) for more examples.
